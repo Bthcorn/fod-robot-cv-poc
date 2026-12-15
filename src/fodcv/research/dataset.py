@@ -330,15 +330,26 @@ def validate_yolo_export(root: Path, class_names: dict[int, str]) -> list[Path]:
 
 
 def _prepare_yolo(dataset: str, src: YoloSource, out: Path) -> Path:
-    root = Path(src.source_dir).expanduser()
+    roots = [Path(d).expanduser() for d in (src.source_dir, *src.extra_dirs)]
+    for root in roots:
+        _check_export(dataset, root)
+    images = [i for root in roots for i in validate_yolo_export(root, src.class_names)]
+    names = [i.name for i in images]
+    assert len(set(names)) == len(names), f"{dataset}: image file names collide across {roots}"
+    print(f"{len(images)} labelled images in {', '.join(map(str, roots))}")
+    return _write_yolo(dataset, src, out, images)
+
+
+def _check_export(dataset: str, root: Path) -> None:
     # A YoloSource is a manual download -- unlike a VocSource, nothing can fetch
     # it. Say where it goes, or a bare `fodcv-prepare` on a fresh clone reports
     # only a path that was never going to exist.
     assert root.is_dir(), (
         f"no export at {root} -- download the {dataset!r} YOLOv11 export and unzip "
         f"it there. Which export each id means: research/datasets.py")
-    images = validate_yolo_export(root, src.class_names)
-    print(f"{len(images)} labelled images in {root}")
+
+
+def _write_yolo(dataset: str, src: YoloSource, out: Path, images: list[Path]) -> Path:
     # The export carries its own split; take it verbatim. Anything SHIPPED_SPLITS
     # does not name -- test/ -- is dropped, so the count printed above is the one
     # to read the two below against.
@@ -350,7 +361,7 @@ def _prepare_yolo(dataset: str, src: YoloSource, out: Path) -> Path:
     # split names this map does not know -- not a dataset. Crash rather than
     # train on half of it.
     assert subset["train"] and subset["val"], (
-        f"{root}: expected <split>/images/ with train/ and valid/, got "
+        f"{dataset}: expected <split>/images/ with train/ and valid/, got "
         f"train={len(subset['train'])} val={len(subset['val'])}")
 
     for name, items in subset.items():

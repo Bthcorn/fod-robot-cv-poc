@@ -27,13 +27,16 @@ def main():
                         help="inference size; must match how the run is deployed (default: 480)")
     parser.add_argument("--background", type=Path, default=None,
                         help="directory of unlabelled FOD-free frames, for FP/frame")
+    parser.add_argument("--classes", type=int, nargs="+", default=None,
+                        help="keep only these model class ids (e.g. 32 = COCO sports ball); 1-class eval set only")
     args = parser.parse_args()
 
     reports = []
     for weights in args.weights:
         assert weights.exists(), f"no weights at {weights}"
         report = evaluation.score(weights, args.eval_dir, conf=args.conf, imgsz=args.imgsz,
-                                  background_dir=args.background, run=_run_name(weights))
+                                  background_dir=args.background, run=_run_name(weights),
+                                  classes=args.classes)
         reports.append(report)
         print(evaluation.format_report(report), end="\n\n")
 

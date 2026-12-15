@@ -96,6 +96,7 @@ Every command is a console script installed by `uv sync`. Names map one-to-one o
 | `fodcv-prepare` | `cli/prepare_dataset.py` | Builds `data/<dataset-id>/` from its registry entry: download + VOC→YOLO conversion, or validate an already-YOLO export. `--list` shows what is registered. |
 | `fodcv-smoke` | `cli/smoke_test.py` | Runs stock `yolo11n.pt` on sample images to confirm the install works end to end. |
 | `fodcv-train` | `cli/train.py` | Fine-tunes `--model` (default `yolo11n.pt`) on `--dataset` → `runs/train_<dataset>/`, or `--name` when sweeping. CUDA/MPS/CPU auto-detected. `--set key=value` passes any Ultralytics train argument through (`--set epochs=60 --set imgsz=480 --set seed=1`), which is the only way viewpoint knobs are set — see `scripts/train_plan.sh` phase C. |
+| `fodcv-eval` | `cli/eval.py` | Scores one or more `best.pt` on a holdout (`--eval <dir>`): class-agnostic mAP50 / mAP50-95 and recall at the deploy `--conf`. `--classes 32` keeps only COCO's sports ball, to score a stock model as a baseline. |
 | `fodcv-migrate` | `cli/migrate_artifacts.py` | Publishes a training run: lifts `best.pt` + existing exports out of `runs/` into `artifacts/<run-id>/`, rewrites `exports.json` to relative paths, copies the val split into `eval/`, writes `run.json`. |
 | `fodcv-export` | `cli/export.py` | Builds every Pi runtime artifact (ONNX/OpenVINO/NCNN/LiteRT/MNN × fp32/fp16/int8), reloads each, and writes `exports.json`. **Runs on the Mac, not the Pi.** `--conf` sets the score threshold compiled into a Hailo `.hef`; ignored by every other format, which take `conf=` at call time. |
 | `fodcv-bench` | `cli/bench_pi.py` | Runtime/precision benchmark, run **on the Pi 5**. Median + p95 latency, FPS, size and mAP per `{model} × {format} × {precision}`, plus the board conditions published benchmarks omit. `--soak N` runs sustained load instead of the matrix; `--no-val` skips mAP. |
@@ -276,6 +277,26 @@ fodcv-hailo-camera --preview --frames 0 --zoom 1.0
 Run with the **system** interpreter, not the project venv: `python3-picamera2` is an apt package built against Python 3.11 and the venv is 3.12 — a different C ABI, so `import libcamera` fails there no matter what pip does. System 3.11 already carries picamera2, libcamera, `hailo_platform` and cv2. There is no torch or ultralytics in it; the `.hef` does NMS on-chip, so postprocess is a coordinate transform.
 
 `--preview` needs `DISPLAY=:0`, which conflicts with rule 3 above — preview and benchmarking are different sessions. Keys: `q` quit, `+`/`-` sensor zoom, `[`/`]` confidence, `r` rotate, `f` refocus, `u` toggle the `unknown` class. `--focus` takes `auto` (default) or a distance in metres; the startup block prints the measured focus distance and the object size that sits at training scale there.
+
+## Ping-pong ball models (SP2, 2026-12)
+
+The robot now picks table tennis balls. Two models, one per public Roboflow export, never mixed, trained and compiled on one RunPod RTX 4090 (about $1.73 in all). The runbook, its budget and every failure met on the pod are in [`docs/pingpong-runpod-plan.md`](docs/pingpong-runpod-plan.md).
+
+| Run | Trained on | mAP50 on pingpong-1-test | mAP50 on pingpong-2-test |
+|---|---|---|---|
+| stock `yolo11n.pt`, `--classes 32` | COCO | 0.346 | 0.44 |
+| `pingpong-1-640` | pingpong-1, 22,931 images | **0.977** (recall 0.968) | **0.992** (recall 0.990) |
+| `pingpong-2-640` | pingpong-2, 2,703 images | 0.858 (recall 0.854) | 0.978 (recall 0.980) |
+
+Both: yolo11n, 640 px, 60 epochs, seed 0. Each has `artifacts/<run>/bench_int8_hailo_model/best.hef` (compiled with `HEF_CONF=0.0001`) and `run.json` with classes `{"0": "ball"}`. pingpong-1 wins on both test sets, so deploy it first. These are public photos: neither number says anything about our floor until scored on frames from the robot's camera, and the Pi timing is not measured yet.
+
+```
+uv run fodcv-prepare --dataset pingpong-1
+uv run fodcv-train --dataset pingpong-1 --name pingpong-1-n-640 --set imgsz=640 --set epochs=60 --set batch=64 --set seed=0 --set patience=0
+uv run fodcv-eval runs/pingpong-1-n-640/weights/best.pt --eval data/pingpong-1-test --imgsz 640
+uv run fodcv-migrate --from runs/pingpong-1-n-640 --run pingpong-1-640 --dataset pingpong-1
+HEF_RUN=pingpong-1-640 HEF_DATASET=pingpong-1 HEF_IMGSZ=640 HEF_CONF=0.0001 HEF_FRACTION=0.1 bash hailo-compile/hailo-compile.sh
+```
 
 ## Out of scope
 
