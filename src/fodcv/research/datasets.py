@@ -60,6 +60,9 @@ class YoloSource:
 
     source_dir: Path
     class_names: dict[int, str]
+    # More exports with the same class ids, merged into one dataset. Each keeps
+    # its own train/valid split; file names must not collide.
+    extra_dirs: tuple[Path, ...] = ()
 
 
 SOURCES: dict[str, VocSource | YoloSource] = {
@@ -195,6 +198,41 @@ SOURCES["fastener-7"] = YoloSource(
 SOURCES["tennis-ball-1-neg"] = YoloSource(
     source_dir=Path("~/Downloads/detect-tennis-ball-with-null.v1i.yolov11").expanduser(),
     class_names={0: "tennis_ball"},
+)
+
+# --- PiPo Bot: the table tennis ball (SP2, 2026-12) ---
+#
+# Both exports are unzipped into fod-robot-next/research/data/<dataset-id>
+# (gitignored, not rsynced to the Pi). One class each, `ball` here: the name the
+# robot's run.json and robot.yaml taxonomy use (one class, all PICK). Public
+# views only: no number from them says anything about our floor until scored on
+# our own frames. Each export's test/ split is dropped by prepare and kept by
+# hand as the eval set (data/pingpong-1-test, data/pingpong-2-test), so it never
+# trains.
+PINGPONG_DATA = Path("~/Projects/GraduateProject/fod-robot-next/research/data").expanduser()
+
+# Roboflow `pingpong-ojuhj/ping-pong-detection-0guzq`, version 3 (2024-05-20),
+# CC BY 4.0, `ping-pong-ball` in the export. 22,931 train / 951 valid / 956 test
+# on disk, stretched to 640x640, 3 outputs per source with flips and 90-degree
+# rotations, so `valid/` is not scene-disjoint from `train/`. Mostly close-ups.
+SOURCES["pingpong-1"] = YoloSource(
+    source_dir=PINGPONG_DATA / "pingpong-1",
+    class_names={0: "ball"},
+)
+
+# Roboflow `table-tennis-ball-detecting/pingpong-2`, version 3 (2023-07-11),
+# CC BY 4.0, `ball` in the export. 2,703 train / 322 valid / 112 test. Smaller,
+# but it has low floor views with far, small balls -- the robot's own view.
+SOURCES["pingpong-2"] = YoloSource(
+    source_dir=PINGPONG_DATA / "pingpong-2",
+    class_names={0: "ball"},
+)
+
+# Both together, each keeping its own split: 25,634 train / 1,273 valid.
+SOURCES["pingpong-mix"] = YoloSource(
+    source_dir=PINGPONG_DATA / "pingpong-1",
+    class_names={0: "ball"},
+    extra_dirs=(PINGPONG_DATA / "pingpong-2",),
 )
 
 

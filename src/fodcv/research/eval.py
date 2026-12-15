@@ -206,14 +206,14 @@ def holdout_names(eval_yaml: Path) -> dict[int, str]:
     return {int(k): v for k, v in yaml.safe_load(eval_yaml.read_text())["names"].items()}
 
 
-def predict_frames(model, eval_dir: Path, imgsz: int) -> list[Frame]:
+def predict_frames(model, eval_dir: Path, imgsz: int, classes: list[int] | None = None) -> list[Frame]:
     """Run the model over the holdout and pair each image with its labels."""
     images = sorted(p for p in (eval_dir / "images" / "val").iterdir() if p.is_file())
     assert images, f"no eval images under {eval_dir / 'images' / 'val'}"
     frames = []
     for path in images:
         result = model.predict(str(path), conf=MAP_CONF, imgsz=imgsz,
-                               max_det=MAX_DET, verbose=False)[0]
+                               max_det=MAX_DET, classes=classes, verbose=False)[0]
         height, width = result.orig_shape
         gt_cls, gt_xyxy = load_labels(eval_dir / "labels" / "val" / f"{path.stem}.txt",
                                       height, width)
@@ -227,7 +227,8 @@ def predict_frames(model, eval_dir: Path, imgsz: int) -> list[Frame]:
 
 
 def score(weights: Path, eval_dir: Path, conf: float = 0.25, imgsz: int = 480,
-          background_dir: Path | None = None, run: str = "") -> Report:
+          background_dir: Path | None = None, run: str = "",
+          classes: list[int] | None = None) -> Report:
     from ultralytics import YOLO  # torch-heavy, and only this path needs it
 
     model = YOLO(str(weights))
@@ -241,22 +242,28 @@ def score(weights: Path, eval_dir: Path, conf: float = 0.25, imgsz: int = 480,
     # 1-class model against a 1-class holdout is the unambiguous case: there is
     # exactly one thing it could have found. Mapping it makes the tennis-ball
     # runs report a real recall instead of an omission.
-    if len(model.names) > 1:
+    # `classes` keeps only those model classes, e.g. COCO's 32 `sports ball`
+    # against a 1-class ball set: every other COCO class is dropped before
+    # scoring, and the kept ones all mean the holdout's one class.
+    if classes:
+        assert len(holdout) == 1, f"--classes needs a 1-class eval set, got {holdout}"
+        to_holdout = {c: next(iter(holdout)) for c in classes}
+    elif len(model.names) > 1:
         to_holdout = {i: holdout_class(n, holdout) for i, n in model.names.items()}
     elif len(holdout) == 1:
         to_holdout = {next(iter(model.names)): next(iter(holdout))}
     else:
         to_holdout = {}
 
-    frames = predict_frames(model, eval_dir, imgsz)
+    frames = predict_frames(model, eval_dir, imgsz, classes)
     report = evaluate(frames, holdout, to_holdout, conf)
-    n_bg, fps = _background(model, background_dir, conf, imgsz)
+    n_bg, fps = _background(model, background_dir, conf, imgsz, classes)
     return Report(**{**report.__dict__, "run": run or Path(weights).parent.name,
                      "background_frames": n_bg, "false_positives": fps})
 
 
 def _background(model, background_dir: Path | None, conf: float,
-                imgsz: int) -> tuple[int | None, int | None]:
+                imgsz: int, classes: list[int] | None = None) -> tuple[int | None, int | None]:
     """Every detection on a frame with no FOD in it is a false positive.
 
     Unlabelled on purpose: the frames only have to be known-empty, which is a
@@ -268,7 +275,7 @@ def _background(model, background_dir: Path | None, conf: float,
     assert frames, f"no background frames under {background_dir}"
     detections = sum(
         len(model.predict(str(p), conf=conf, imgsz=imgsz, max_det=MAX_DET,
-                          verbose=False)[0].boxes)
+                          classes=classes, verbose=False)[0].boxes)
         for p in frames
     )
     return len(frames), detections
