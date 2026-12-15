@@ -1,13 +1,15 @@
 # Tennis-ball pivot: shortlist
 
-Updated 2026-11-08. Pending the team's pick, then the professor (CV / edge AI).
+Updated 2026-11-10. Team decisions below (SP1/SP2 split, thesis A, return + unload);
+next: the professor (CV / edge AI).
 Visual version: https://claude.ai/artifact/A643Tk7QMiEqLAmDr5MRoo
 
 ## Scope
 
-- **In:** robot that finds and collects balls on a real court, balls kept in a
-  removable bin on the robot (proposed 2026-11-08), emptied by hand.
-- **Later (SP2):** drive back to a basket and unload.
+- **SP1 (decided 2026-11-10):** robot detects balls and drives to them, stops with
+  the ball centred within about 10 cm. No collector, no pickup. Indoor/lab only.
+- **SP2:** collector (C1 vs C2), real court, theses D and F, removable onboard bin,
+  return to an ArUco-marked bin and unload (see Return and unload).
 - **Nice-to-have:** phone control page served from the Pi.
 - **Out:** bag that unfolds into a basket, collecting during live play.
 
@@ -38,9 +40,16 @@ measurements are.
 
 | Rank | Thesis | Why | Kill test |
 |---|---|---|---|
-| 1 | **A + D**, blind sweep (B) as baseline | Speed hurts recall in published work, Tennibot names the trade-off but gives no data; no court-surface detection benchmark found | Speed sweep shows flat recall 0.2 to 1.0 m/s: go to rank 2 |
-| 2 | **D + F** | Pure CV, independent of speed | Under about 20 false positives per session: add distractors |
-| 3 | **A + F** | Both need only the court and the break-beam | Same as A and F |
+| SP1 (decided) | **A**, blind sweep (B) as baseline | Speed hurts recall in published work, Tennibot names the trade-off but gives no data | Detection flat across our speed range: A is weak, rethink |
+| SP2 | **D**, new courts | Needs real courts | Under-trained surfaces show no drop |
+| SP2 | **F**, collect-to-label | Needs the break-beam pickup | Under about 20 false positives per session: add distractors |
+
+SP1 test (decided 2026-11-10): indoor lab, about 10 balls per layout, layouts
+reused. Four modes: fixed slow, fixed fast, adaptive (slow down when a ball is near
+or confidence is low), blind sweep. "Reached" = robot stops with the ball centred
+within about 10 cm of the bumper, marked on video, backed by the last-frame box.
+Metrics: balls reached per minute, balls missed. A holds if adaptive beats fixed
+fast on both. The speed test runs on the real robot.
 
 Extra experiment if C2 wins: same disc picker, blind vs vision-guided. Not found
 in prior work.
@@ -125,13 +134,32 @@ Both work: A favours C1, the blind vs vision experiment favours C2.
 Backups if both fail: C3 push funnel into a ramp basket (cheapest), C6 towed
 wire-cage roller (buy this week).
 
-## Return and unload (SP2, not now)
+## Return and unload (SP2, decided 2026-11-10)
 
 Solved engineering, not novel. Tennibot's patent: camera sees a diamond target
 on the ball machine (size gives distance, shape gives angle), then a flywheel
-shoots the balls in. Ballbot and Do 2025: reverse the roller. Our plan if built:
-ArUco marker on the basket, solvePnP, new RETURN state. About 1 week, unload
-2 to 5 days more.
+shoots the balls in. Ballbot and Do 2025: reverse the roller.
+
+Our SP2 plan:
+
+1. **Find the bin:** ArUco marker (about 15 to 20 cm square) on any bin,
+   distance and bearing from `solvePnP`, new RETURN state. Line of sight needed;
+   rotate to search if the marker is not in view.
+2. **Dock:** front camera approaches to about 50 cm (marker pose is most accurate
+   at about 0.35 to 1.25 m), turn 180 degrees on the wheel encoders, reverse slowly
+   on odometry until a rear limit switch hits the bin. V-shaped guide rails on the
+   bin absorb heading error (5 degrees over 50 cm is about 4.4 cm). Calibrate the
+   wheel base (UMBmark) first.
+3. **Unload:** sloped onboard bin floor, servo-latched rear gate, ramp into the
+   bin. Works with C1 or C2.
+4. **Test:** 20 docking tries from random poses about 1.5 m out. Pass at 18 of 20.
+   If it fails, add a rear camera with a second marker.
+
+Rejected: reverse roller (C1 only, slow), flywheel shoot-in (1 to 2 weeks, aim,
+safety), rear camera as the first choice (about 1 week, second stream).
+About 1 week for return, 2 to 5 days for unload.
+Sources: Oh and Kim 2025 (Sensors, monocular ArUco docking),
+arXiv 2312.16629 (marker pose range).
 
 ## Dropped
 
@@ -160,19 +188,24 @@ ArUco marker on the basket, solvePnP, new RETURN state. About 1 week, unload
 
 ## Next actions
 
+SP1:
+
 1. Board run this week: latency and detection on the Pi.
-2. Speed sweep: 0.2, 0.4, 0.6, 0.8, 1.0 m/s; straight and turning; auto vs fixed
-   2 to 5 ms exposure; record recall. Check the camera's shutter type.
-3. Push a bought ball mower on the court with weight on it: C2 down-force in an hour.
-4. Rough C1 prototype, then bench C1 vs C2.
-5. Before slides, verify: Chen and Dai full text (vision or not), Tennibot intake
-   (roller vs flywheels) and price.
+2. Speed test on the robot, indoor lab: four modes, straight and turning; auto vs
+   fixed 2 to 5 ms exposure.
+3. Verify before presenting: Chen and Dai full text (vision or not), Tennibot
+   intake (roller vs flywheels) and price.
+
+SP2: C2 down-force check, rough C1, bench C1 vs C2; then return, dock, unload.
 
 ## Team questions
 
 - Who owns what? Vision Bthcorn, nav Cusson, firmware Teemy, phone page nobody yet.
 - How much weight can the chassis carry (bin + collector)?
-- Does SP1 need a measured result or only a demo?
+- Does SP1 need a measured result or only a demo? (Planned: measured, thesis A.)
+- Hardware gaps from firmware (2026-11-09): TT motors about 0.6 m/s max
+  (firmware cap 0.25), TB6612FNG 1.2 A per channel, Camera Module 3 rolling
+  shutter, ToF stub only. Open; not on the slides.
 
 ## Must cite
 
