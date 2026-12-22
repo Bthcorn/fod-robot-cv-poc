@@ -1,9 +1,6 @@
 # The tennis ball is a Demo Object, not a change of problem
 
-**Status:** superseded by ADR-0008 (2026-11-04). The project *did* later pivot:
-the tennis ball is now the detection target, not a Demo Object, and FOD is no
-longer the problem. This ADR is kept to explain pre-pivot docs and the reasoning
-that was reversed.
+**Superseded 2026-11-11:** the tennis-ball Demo Object is dropped and the tennis pivot (PR #10, never merged) is reverted. FOD stays the target. See the FOD Robot Decision Log, D-12. Kept as history.
 
 A future reader finding a tennis-ball dataset in a FOD repository will assume
 the project pivoted. It did not. FOD remains the problem, the users and the
